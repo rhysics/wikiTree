@@ -1,41 +1,51 @@
+from email.mime import text
 import ROOT as R
 import xml.etree.ElementTree as ET
-
+from array import array
 ns = "{http://www.mediawiki.org/xml/export-0.11/}"
 
+# branch variables
+n_char = array('d', [0])
+n_rev = array('i', [0])
+# timestamp = array('c', b' ' * 20)
+# comment = array('c', b' ' * 255)
+n_words = array('i', [0])
+n_citations = array('i', [0])
+n_new_citations = array('i', [0])
+# text = array('c', b' ' * 10000)
+sentiment_score = array('f', [0.0])
+bias_score = array('f', [0.0])
+toxicity_score = array('f', [0.0])
 
 def create_tree():
     tree = R.TTree("wiki_revisions", "Wikipedia Revisions Data")
-
-    tree.Branch("n_rev", R.nullptr, "n_rev/I")
-    tree.Branch("timestamp", R.nullptr, "timestamp/C")
-    tree.Branch("comment", R.nullptr, "comment/C")
-    tree.Branch("n_char", R.nullptr, "n_char/I")
-    tree.Branch("n_words", R.nullptr, "n_words/I")
-    tree.Branch("n_citations", R.nullptr, "n_citations/I")
-    tree.Branch("n_new_citations", R.nullptr, "n_new_citations/I")
-    tree.Branch("text", R.nullptr, "text/C")
-    tree.Branch("sentiment_score", R.nullptr, "sentiment_score/F")
-    tree.Branch("bias_score", R.nullptr, "bias_score/F")
-    tree.Branch("toxicity_score", R.nullptr, "toxicity_score/F")
-
-
+    tree.Branch("n_rev", n_rev, "n_rev/I")
+    # tree.Branch("timestamp", R.nullptr, "timestamp/C")
+    # tree.Branch("comment", R.nullptr, "comment/C")
+    tree.Branch("n_char", n_char, "n_char/D")
+    tree.Branch("n_words", n_words, "n_words/I")
+    tree.Branch("n_citations", n_citations, "n_citations/I")
+    tree.Branch("n_new_citations", n_new_citations, "n_new_citations/I")
+    # tree.Branch("text", R.nullptr, "text/C")
+    tree.Branch("sentiment_score", sentiment_score, "sentiment_score/F")
+    tree.Branch("bias_score", bias_score, "bias_score/F")
+    tree.Branch("toxicity_score", toxicity_score, "toxicity_score/F")
     return tree
 
 
 def fill_tree(tree, data):
     for entry in data:
-        tree.n_rev = entry["n_rev"]
-        tree.timestamp = entry["timestamp"]
-        tree.comment = entry["comment"]
-        tree.n_char = entry["n_char"]
-        tree.n_words = entry["n_words"]
-        tree.n_citations = entry["n_citations"]
-        tree.n_new_citations = entry["n_new_citations"]
-        tree.text = entry["text"]
-        tree.sentiment_score = entry["sentiment_score"]
-        tree.bias_score = entry["bias_score"]
-        tree.toxicity_score = entry["toxicity_score"]
+        n_rev[0] = entry["n_rev"]
+        # timestamp[:] = entry["timestamp"].encode('utf-8')
+        # comment[:] = entry["comment"].encode('utf-8')
+        n_char[0] = entry["n_char"] 
+        n_words[0] = entry["n_words"]
+        n_citations[0] = entry["n_citations"]
+        n_new_citations[0] = entry["n_new_citations"]
+        # text[:] = entry["text"].encode('utf-8')
+        sentiment_score[0] = entry["sentiment_score"] if entry["sentiment_score"] is not None else -1.0
+        bias_score[0] = entry["bias_score"] if entry["bias_score"] is not None else -1.0
+        toxicity_score[0] = entry["toxicity_score"] if entry["toxicity_score"] is not None else -1.0
         tree.Fill()
 
     return tree
@@ -70,15 +80,19 @@ def extract_citations(text: str) -> list:
     return citations
 
 
+def diff_with_parent_text(parent: str, child: str) -> str:
+    """Create diff of text, calculate associated scores"""
+
 def parse_xml(file_path: str) -> list[dict]:
     revisions = []
     citations = []
-
+    parent_text = ""
     for event, elem in ET.iterparse(file_path, events=("end",)):
         if elem.tag == ns + "revision":
             timestamp = elem.findtext(ns + "timestamp", default="")
             comment = elem.findtext(ns + "comment", default="")
             text = elem.findtext(ns + "text", default="")
+            cleaned_text = clean_text(text)
             revision_citations = extract_citations(text)
 
             # Store revision data
@@ -91,13 +105,14 @@ def parse_xml(file_path: str) -> list[dict]:
                 "rev_citations": revision_citations, # Placeholder for citations
                 "n_citations": len(revision_citations), # Placeholder for number of citations
                 "n_new_citations": 0,  # Placeholder for new citations
-                "text": clean_text(text),
+                "text": cleaned_text,
                 "sentiment_score": None,  # Placeholder for sentiment score
                 "bias_score": None,    # Placeholder for bias score
                 "toxicity_score": None  # Placeholder for toxicity score
             })
 
-            elem.clear()  # frees memory
+            parent_text = cleaned_text
+            elem.clear()  # clear memory
     rfile = R.TFile("wiki_revisions.root", "RECREATE")
     tree = create_tree()
     fill_tree(tree, revisions)
