@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wikiTree"
-version = "0.0.0"
+version = "0.1.0"
 description = "Wikipedia history to ROOT tree converter"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -41,4 +41,4 @@ schema = [
 ]
 
 [project.scripts]
-resultsComp = "resultsComp.cli:main"
+wikiTree = "wikiTree.cli:main"
